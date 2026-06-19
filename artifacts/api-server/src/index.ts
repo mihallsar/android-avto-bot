@@ -25,9 +25,39 @@ app.listen(port, (err) => {
   logger.info({ port }, "Server listening");
 });
 
-const bot = createBot();
-bot.launch({ dropPendingUpdates: true });
-logger.info("Telegram bot started (long polling)");
+async function startBot() {
+  const bot = createBot();
 
-process.once("SIGINT", () => bot.stop("SIGINT"));
-process.once("SIGTERM", () => bot.stop("SIGTERM"));
+  try {
+    await bot.telegram.deleteWebhook({ drop_pending_updates: true });
+    logger.info("Webhook cleared");
+  } catch (err) {
+    logger.warn({ err }, "Could not clear webhook, continuing anyway");
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+
+  bot
+    .launch({ dropPendingUpdates: true })
+    .then(() => logger.info("Bot polling stopped"))
+    .catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("409")) {
+        logger.warn("Another bot instance is running — retrying in 10s");
+        setTimeout(startBot, 10_000);
+      } else {
+        logger.error({ err }, "Bot crashed");
+        process.exit(1);
+      }
+    });
+
+  logger.info("Telegram bot started (long polling)");
+
+  process.once("SIGINT", () => bot.stop("SIGINT"));
+  process.once("SIGTERM", () => bot.stop("SIGTERM"));
+}
+
+startBot().catch((err) => {
+  logger.error({ err }, "Failed to start bot");
+  process.exit(1);
+});
