@@ -10,7 +10,7 @@ export function formatPost(text: string): string {
 
   processed = processed.replace(/https?:\/\/\S+/gi, "");
 
-  processed = processed.replace(/\[([^\]]*)\]\(https?:\/\/[^)]+\)/g, (match, linkText) => {
+  processed = processed.replace(/\[([^\]]*)\]\(https?:\/\/[^)]+\)/g, (match) => {
     if (/\.apk/i.test(match)) return match;
     return "";
   });
@@ -23,9 +23,5 @@ export function formatPost(text: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  const apkSection = apkUrls.length > 0
-    ? `\n\n📲 Скачать APK:\n${apkUrls.join("\n")}`
-    : "";
-
-  return `${processed}${apkSection}\n\n От ANDROID AVTO с любовью 🚘`;
+  return processed;
 }

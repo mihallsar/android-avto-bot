@@ -38,7 +38,7 @@ export function createBot(): Telegraf {
 
     const formatted = formatPost(msg.text);
     try {
-      await bot.telegram.sendMessage(CHANNEL_ID, formatted, { ...voteKeyboard });
+      await bot.telegram.sendMessage(CHANNEL_ID, formatted);
       await ctx.reply("✅ Запись опубликована в канале!");
     } catch (err) {
       logger.error({ err }, "Failed to send text to channel");
@@ -91,7 +91,6 @@ export function createBot(): Telegraf {
     try {
       await bot.telegram.sendPhoto(CHANNEL_ID, bestPhoto.file_id, {
         caption: formatted,
-        ...voteKeyboard,
       });
       await ctx.reply("✅ Запись с фото опубликована в канале!");
     } catch (err) {
@@ -113,7 +112,6 @@ export function createBot(): Telegraf {
     try {
       await bot.telegram.sendVideo(CHANNEL_ID, msg.video.file_id, {
         caption: formatted,
-        ...voteKeyboard,
       });
       await ctx.reply("✅ Запись с видео опубликована в канале!");
     } catch (err) {
