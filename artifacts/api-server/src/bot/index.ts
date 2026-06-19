@@ -4,6 +4,7 @@ import { logger } from "../lib/logger";
 import { formatPost } from "./formatter";
 
 const CHANNEL_ID = "@Bluavido";
+const SIGNATURE = "От ANDROID AVTO с любовью 🚘";
 
 const voteKeyboard = Markup.inlineKeyboard([
   Markup.button.callback("👌", "vote_up"),
@@ -19,36 +20,60 @@ function isForwarded(msg: Record<string, unknown>): boolean {
   );
 }
 
+const NOT_FORWARDED_MSG =
+  "Перешлите мне запись из канала или группы, и я её отформатирую и опубликую в @Bluavido 🚘";
+
+const FAIL_MSG =
+  "❌ Не удалось опубликовать. Убедитесь, что бот добавлен администратором в канал @Bluavido";
+
 export function createBot(): Telegraf {
   const token = process.env["TELEGRAM_BOT_TOKEN"];
-  if (!token) {
-    throw new Error("TELEGRAM_BOT_TOKEN is required");
-  }
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is required");
 
   const bot = new Telegraf(token);
 
   bot.on(message("text"), async (ctx) => {
     const msg = ctx.message as Record<string, unknown> & { text: string };
+    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
-    if (!isForwarded(msg)) {
-      await ctx.reply(
-        "Перешлите мне запись из канала или группы, и я её отформатирую и опубликую в @Bluavido 🚘",
-      );
+    const formatted = formatPost(msg.text);
+    try {
+      await bot.telegram.sendMessage(CHANNEL_ID, formatted, { ...voteKeyboard });
+      await ctx.reply("✅ Запись опубликована в канале!");
+    } catch (err) {
+      logger.error({ err }, "Failed to send text to channel");
+      await ctx.reply(FAIL_MSG);
+    }
+  });
+
+  bot.on(message("document"), async (ctx) => {
+    const msg = ctx.message as Record<string, unknown> & {
+      caption?: string;
+      document: { file_id: string; file_name?: string; mime_type?: string };
+    };
+    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
+
+    const doc = msg.document;
+    const isApk =
+      doc.file_name?.toLowerCase().endsWith(".apk") ||
+      doc.mime_type === "application/vnd.android.package-archive";
+
+    if (!isApk) {
+      await ctx.reply("⚠️ Это не APK-файл. Перешлите запись с APK-вложением.");
       return;
     }
 
-    const formatted = formatPost(msg.text);
+    const caption = `${SIGNATURE}`;
 
     try {
-      await bot.telegram.sendMessage(CHANNEL_ID, formatted, {
+      await bot.telegram.sendDocument(CHANNEL_ID, doc.file_id, {
+        caption,
         ...voteKeyboard,
       });
-      await ctx.reply("✅ Запись опубликована в канале!");
+      await ctx.reply("✅ APK-файл опубликован в канале!");
     } catch (err) {
-      logger.error({ err }, "Failed to send message to channel");
-      await ctx.reply(
-        "❌ Не удалось опубликовать. Убедитесь, что бот добавлен администратором в канал @Bluavido",
-      );
+      logger.error({ err }, "Failed to send document to channel");
+      await ctx.reply(FAIL_MSG);
     }
   });
 
@@ -57,18 +82,11 @@ export function createBot(): Telegraf {
       caption?: string;
       photo: Array<{ file_id: string }>;
     };
-
-    if (!isForwarded(msg)) {
-      await ctx.reply(
-        "Перешлите мне запись из канала или группы, и я её отформатирую и опубликую в @Bluavido 🚘",
-      );
-      return;
-    }
+    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
     const caption = (msg.caption as string | undefined) ?? "";
     const formatted = formatPost(caption);
-    const photos = msg.photo;
-    const bestPhoto = photos[photos.length - 1]!;
+    const bestPhoto = msg.photo[msg.photo.length - 1]!;
 
     try {
       await bot.telegram.sendPhoto(CHANNEL_ID, bestPhoto.file_id, {
@@ -78,9 +96,7 @@ export function createBot(): Telegraf {
       await ctx.reply("✅ Запись с фото опубликована в канале!");
     } catch (err) {
       logger.error({ err }, "Failed to send photo to channel");
-      await ctx.reply(
-        "❌ Не удалось опубликовать. Убедитесь, что бот добавлен администратором в канал @Bluavido",
-      );
+      await ctx.reply(FAIL_MSG);
     }
   });
 
@@ -89,13 +105,7 @@ export function createBot(): Telegraf {
       caption?: string;
       video: { file_id: string };
     };
-
-    if (!isForwarded(msg)) {
-      await ctx.reply(
-        "Перешлите мне запись из канала или группы, и я её отформатирую и опубликую в @Bluavido 🚘",
-      );
-      return;
-    }
+    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
     const caption = (msg.caption as string | undefined) ?? "";
     const formatted = formatPost(caption);
@@ -108,9 +118,7 @@ export function createBot(): Telegraf {
       await ctx.reply("✅ Запись с видео опубликована в канале!");
     } catch (err) {
       logger.error({ err }, "Failed to send video to channel");
-      await ctx.reply(
-        "❌ Не удалось опубликовать. Убедитесь, что бот добавлен администратором в канал @Bluavido",
-      );
+      await ctx.reply(FAIL_MSG);
     }
   });
 
@@ -118,9 +126,7 @@ export function createBot(): Telegraf {
     await ctx.answerCbQuery("Спасибо за оценку!");
   });
 
-  bot.catch((err) => {
-    logger.error({ err }, "Bot error");
-  });
+  bot.catch((err) => { logger.error({ err }, "Bot error"); });
 
   return bot;
 }
