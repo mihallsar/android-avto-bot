@@ -26,6 +26,9 @@ app.use(
   }),
 );
 app.use(cors());
+
+// NOTE: express.json() is registered AFTER the bot webhook middleware
+// (mounted in index.ts) to avoid consuming the raw body that telegraf needs.
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
