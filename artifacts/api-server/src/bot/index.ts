@@ -16,7 +16,8 @@ function isForwarded(msg: Record<string, unknown>): boolean {
     "forward_origin" in msg ||
     "forward_from" in msg ||
     "forward_from_chat" in msg ||
-    "forward_date" in msg
+    "forward_date" in msg ||
+    "forward_sender_name" in msg
   );
 }
 
@@ -26,14 +27,34 @@ const NOT_FORWARDED_MSG =
 const FAIL_MSG =
   "❌ Не удалось опубликовать. Убедитесь, что бот добавлен администратором в канал @Bluavido";
 
+const processedUpdates = new Set<number>();
+const MAX_CACHE = 500;
+
 export function createBot(): Telegraf {
   const token = process.env["TELEGRAM_BOT_TOKEN"];
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is required");
 
   const bot = new Telegraf(token);
 
+  bot.use(async (ctx, next) => {
+    const updateId = ctx.update.update_id;
+    if (processedUpdates.has(updateId)) {
+      logger.warn({ updateId }, "Duplicate update ignored");
+      return;
+    }
+    processedUpdates.add(updateId);
+    if (processedUpdates.size > MAX_CACHE) {
+      const first = processedUpdates.values().next().value;
+      if (first !== undefined) processedUpdates.delete(first);
+    }
+    return next();
+  });
+
   bot.on(message("text"), async (ctx) => {
     const msg = ctx.message as Record<string, unknown> & { text: string };
+
+    logger.info({ keys: Object.keys(msg) }, "Incoming text message keys");
+
     if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
     const formatted = formatPost(msg.text);
@@ -51,6 +72,9 @@ export function createBot(): Telegraf {
       caption?: string;
       document: { file_id: string; file_name?: string; mime_type?: string };
     };
+
+    logger.info({ keys: Object.keys(msg) }, "Incoming document message keys");
+
     if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
     const doc = msg.document;
@@ -63,11 +87,9 @@ export function createBot(): Telegraf {
       return;
     }
 
-    const caption = `${SIGNATURE}`;
-
     try {
       await bot.telegram.sendDocument(CHANNEL_ID, doc.file_id, {
-        caption,
+        caption: SIGNATURE,
         ...voteKeyboard,
       });
       await ctx.reply("✅ APK-файл опубликован в канале!");
@@ -82,6 +104,9 @@ export function createBot(): Telegraf {
       caption?: string;
       photo: Array<{ file_id: string }>;
     };
+
+    logger.info({ keys: Object.keys(msg) }, "Incoming photo message keys");
+
     if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
     const caption = (msg.caption as string | undefined) ?? "";
@@ -104,6 +129,9 @@ export function createBot(): Telegraf {
       caption?: string;
       video: { file_id: string };
     };
+
+    logger.info({ keys: Object.keys(msg) }, "Incoming video message keys");
+
     if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
 
     const caption = (msg.caption as string | undefined) ?? "";
