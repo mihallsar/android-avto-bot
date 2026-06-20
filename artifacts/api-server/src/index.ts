@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { createBot } from "./bot/index";
+import type { Request, Response, NextFunction } from "express";
 
 const rawPort = process.env["PORT"];
 
@@ -26,6 +27,28 @@ if (!domain) {
 
 const webhookPath = "/api/bot/webhook";
 const webhookUrl = `https://${domain}${webhookPath}`;
+
+const processedUpdates = new Set<number>();
+const MAX_CACHE = 500;
+
+app.use(webhookPath, (req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== "POST") { next(); return; }
+
+  const updateId: unknown = req.body?.update_id;
+  if (typeof updateId === "number") {
+    if (processedUpdates.has(updateId)) {
+      logger.warn({ updateId }, "Duplicate update ignored");
+      res.sendStatus(200);
+      return;
+    }
+    processedUpdates.add(updateId);
+    if (processedUpdates.size > MAX_CACHE) {
+      const first = processedUpdates.values().next().value;
+      if (first !== undefined) processedUpdates.delete(first);
+    }
+  }
+  next();
+});
 
 app.use(bot.webhookCallback(webhookPath));
 
