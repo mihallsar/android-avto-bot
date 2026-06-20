@@ -11,19 +11,6 @@ const voteKeyboard = Markup.inlineKeyboard([
   Markup.button.callback("👎", "vote_down"),
 ]);
 
-function isForwarded(msg: Record<string, unknown>): boolean {
-  return (
-    "forward_origin" in msg ||
-    "forward_from" in msg ||
-    "forward_from_chat" in msg ||
-    "forward_date" in msg ||
-    "forward_sender_name" in msg
-  );
-}
-
-const NOT_FORWARDED_MSG =
-  "Перешлите мне запись из канала или группы, и я её отформатирую и опубликую в @Bluavido 🚘";
-
 const FAIL_MSG =
   "❌ Не удалось опубликовать. Убедитесь, что бот добавлен администратором в канал @Bluavido";
 
@@ -52,15 +39,16 @@ export function createBot(): Telegraf {
 
   bot.on(message("text"), async (ctx) => {
     const msg = ctx.message as Record<string, unknown> & { text: string };
+    const text = msg.text as string;
 
-    logger.info({ keys: Object.keys(msg) }, "Incoming text message keys");
+    if (text.startsWith("/")) return;
 
-    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
+    const formatted = formatPost(text);
+    if (!formatted.trim()) return;
 
-    const formatted = formatPost(msg.text);
     try {
       await bot.telegram.sendMessage(CHANNEL_ID, formatted);
-      await ctx.reply("✅ Запись опубликована в канале!");
+      await ctx.reply("✅ Текст опубликован в канале!");
     } catch (err) {
       logger.error({ err }, "Failed to send text to channel");
       await ctx.reply(FAIL_MSG);
@@ -73,17 +61,13 @@ export function createBot(): Telegraf {
       document: { file_id: string; file_name?: string; mime_type?: string };
     };
 
-    logger.info({ keys: Object.keys(msg) }, "Incoming document message keys");
-
-    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
-
     const doc = msg.document;
     const isApk =
       doc.file_name?.toLowerCase().endsWith(".apk") ||
       doc.mime_type === "application/vnd.android.package-archive";
 
     if (!isApk) {
-      await ctx.reply("⚠️ Это не APK-файл. Перешлите запись с APK-вложением.");
+      logger.info({ fileName: doc.file_name }, "Non-APK document ignored");
       return;
     }
 
@@ -105,10 +89,6 @@ export function createBot(): Telegraf {
       photo: Array<{ file_id: string }>;
     };
 
-    logger.info({ keys: Object.keys(msg) }, "Incoming photo message keys");
-
-    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
-
     const caption = (msg.caption as string | undefined) ?? "";
     const formatted = formatPost(caption);
     const bestPhoto = msg.photo[msg.photo.length - 1]!;
@@ -117,7 +97,7 @@ export function createBot(): Telegraf {
       await bot.telegram.sendPhoto(CHANNEL_ID, bestPhoto.file_id, {
         caption: formatted,
       });
-      await ctx.reply("✅ Запись с фото опубликована в канале!");
+      await ctx.reply("✅ Фото опубликовано в канале!");
     } catch (err) {
       logger.error({ err }, "Failed to send photo to channel");
       await ctx.reply(FAIL_MSG);
@@ -130,10 +110,6 @@ export function createBot(): Telegraf {
       video: { file_id: string };
     };
 
-    logger.info({ keys: Object.keys(msg) }, "Incoming video message keys");
-
-    if (!isForwarded(msg)) { await ctx.reply(NOT_FORWARDED_MSG); return; }
-
     const caption = (msg.caption as string | undefined) ?? "";
     const formatted = formatPost(caption);
 
@@ -141,7 +117,7 @@ export function createBot(): Telegraf {
       await bot.telegram.sendVideo(CHANNEL_ID, msg.video.file_id, {
         caption: formatted,
       });
-      await ctx.reply("✅ Запись с видео опубликована в канале!");
+      await ctx.reply("✅ Видео опубликовано в канале!");
     } catch (err) {
       logger.error({ err }, "Failed to send video to channel");
       await ctx.reply(FAIL_MSG);
