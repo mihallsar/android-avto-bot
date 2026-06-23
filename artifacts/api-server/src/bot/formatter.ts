@@ -20,6 +20,7 @@ export function formatPost(text: string): string {
   }
 
   processed = processed
+    .replace(/@[\w]{1,32}/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
