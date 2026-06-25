@@ -1,0 +1,35 @@
+Railway deployment failed — Build Error
+
+Regenerate the pnpm lockfile by running "pnpm install" locally and committing the updated pnpm-lock.yaml. The build failed because pnpm-lock.yaml is out of sync with the overrides configuration in pnpm-workspace.yaml. The --frozen-lockfile flag used during builds requires an exact match between the lockfile and the current workspace config.
+
+Repository: https://github.com/mihallsar/android-avto-bot
+Branch: main · Commit: f8718bd — Add screenshot to help user connect to GitHub
+
+Add a screenshot file to aid user in connecting their Replit project to GitHub.
+
+Replit-Commit-Author: Agent
+Replit-Commit-Session-Id: b0c37727-d217-43cd-842c-415180df2f65
+Replit-Commit-Checkpoint-Type: full_checkpoint
+Replit-Commit-Event-Id: 95875a45-fb35-4c82-b767-6167b0cecf02
+Replit-Helium-Checkpoint-Created: true
+Deployment ID: 9f1e5659-64f3-47a8-8266-23c3d0842323
+Service ID: 713da1e9-4440-4a61-b793-0c9093fb670d
+Environment ID: 7838c8d3-d41c-4f7c-9841-313d3745f4a0
+
+---
+
+## Problem
+The build fails at the `pnpm install --frozen-lockfile --prefer-offline` step with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. The error states: "The current 'overrides' configuration doesn't match the value found in the lockfile."
+
+Builder: RAILPACK (auto-detected Node.js with pnpm 9.15.9)
+Failure stage: BUILD_IMAGE
+The SNAPSHOT_CODE step succeeded; BUILD_IMAGE failed.
+
+## Diagnosis
+The `pnpm-workspace.yaml` file defines extensive `overrides` (platform-specific binary exclusions for esbuild, lightningcss, @tailwindcss/oxide, rollup, and @expo/ngrok-bin). These overrides are also recorded in `pnpm-lock.yaml`. pnpm v9's `--frozen-lockfile` mode requires the overrides in the workspace config to exactly match what is stored in the lockfile. There is a mismatch — likely because the lockfile was generated in Replit's environment with a different pnpm version or configuration, and the overrides were subsequently modified without regenerating the lockfile. The triggering commit only added a screenshot file and made no dependency changes, confirming the mismatch pre-existed.
+
+## Fix
+1. In the project root, run: `pnpm install` (without `--frozen-lockfile`). This regenerates `pnpm-lock.yaml` to reflect the current `pnpm-workspace.yaml` overrides configuration.
+2. Commit the updated `pnpm-lock.yaml` and push to the `main` branch.
+
+This cannot be done by editing files alone — it requires running the pnpm CLI to resolve dependencies and produce a valid lockfile.
